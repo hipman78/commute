@@ -2,6 +2,7 @@
   "use strict";
 
   const CFG = window.APP_CONFIG || {};
+  const PROXY = (CFG.PROXY_URL && !CFG.PROXY_URL.startsWith("여기에")) ? CFG.PROXY_URL.replace(/\/$/, "") : "";
   const STORE_KEY = "commute.places.v1";
   const LABEL = { home: "집", work: "회사" };
 
@@ -198,7 +199,8 @@
     if (!lastPaths.length) { box.innerHTML = ""; $("#sortBar").hidden = true; return; }
     $("#sortBar").hidden = false;
 
-    box.innerHTML = sorted(lastPaths).slice(0, 6).map((path) => {
+    shownPaths = sorted(lastPaths).slice(0, 6);
+    box.innerHTML = shownPaths.map((path, pi) => {
       const info = path.info;
       const transfers = Math.max(0, (info.busTransitCount || 0) + (info.subwayTransitCount || 0) - 1);
       const subs = path.subPath || [];
@@ -215,7 +217,7 @@
         return `<span class="chip" style="background:${l.color}">${l.icon} ${esc(l.label)}</span>`;
       }).join('<span class="arrow">›</span>');
 
-      const steps = subs.map((sp) => {
+      const steps = subs.map((sp, li) => {
         const l = laneInfo(sp);
         if (sp.trafficType === 3) {
           if (!sp.sectionTime) return "";
@@ -226,20 +228,142 @@
           <b>${l.icon} ${esc(l.label)}</b>${dir}<br>
           ${esc(sp.startName)} 승차 → ${esc(sp.endName)} 하차<br>
           <small>${sp.stationCount}개 ${sp.trafficType === 1 ? "역" : "정류장"} · ${sp.sectionTime}분</small>
+          ${PROXY ? `<div class="rt-step" data-leg="${li}"></div>` : ""}
         </div></li>`;
       }).join("");
 
-      return `<article class="route">
+      return `<article class="route" data-pi="${pi}">
         <div class="head">
           <span class="time">${info.totalTime}분</span>
           <span class="meta">환승 ${transfers}회 · ${Number(info.payment || 0).toLocaleString()}원 · 도보 ${info.totalWalk}m</span>
         </div>
         <div class="bar">${bar}</div>
         <div class="chips">${chips}</div>
+        ${PROXY ? '<div class="rt"></div>' : ""}
         <details><summary>자세히 보기</summary><ul class="steps">${steps}</ul></details>
       </article>`;
     }).join("");
+    loadRealtime();
   }
+
+  // ---------- 실시간 도착정보 (Cloudflare Worker 경유) ----------
+  let shownPaths = [];
+  const rtCache = new Map(); // key -> { at, promise }
+  const RT_TTL = 45000;
+
+  // ODsay subwayCode → 서울 실시간 API subwayId
+  const SUBWAY_ID = {
+    1: "1001", 2: "1002", 3: "1003", 4: "1004", 5: "1005", 6: "1006", 7: "1007", 8: "1008", 9: "1009",
+    101: "1065", 104: "1063", 108: "1067", 109: "1077", 112: "1081", 113: "1092", 114: "1093", 116: "1075",
+  };
+
+  function legKey(sp) {
+    return sp.trafficType === 2
+      ? `b|${sp.startArsID || ""}|${sp.startLocalStationID || ""}`
+      : `s|${sp.startName}`;
+  }
+
+  function fetchLeg(sp) {
+    const key = legKey(sp);
+    const c = rtCache.get(key);
+    if (c && Date.now() - c.at < RT_TTL) return c.promise;
+    const qs = sp.trafficType === 2
+      ? `/bus?ars=${encodeURIComponent(sp.startArsID || "")}&local=${encodeURIComponent(sp.startLocalStationID || "")}&x=${sp.startX || ""}&y=${sp.startY || ""}`
+      : `/subway?name=${encodeURIComponent(sp.startName || "")}`;
+    const promise = fetch(PROXY + qs).then((r) => r.json()).catch(() => ({ list: [], error: "연결 실패" }));
+    rtCache.set(key, { at: Date.now(), promise });
+    return promise;
+  }
+
+  const normNo = (s) => String(s ?? "").replace(/\s|번/g, "").toUpperCase();
+
+  // 이 구간(sp)에 해당하는 도착 예정(분) 목록 → [{min, label}]
+  function matchArrivals(sp, data) {
+    const list = (data && data.list) || [];
+    const out = [];
+    if (sp.trafficType === 2) {
+      for (const lane of sp.lane || []) {
+        const hit = list.filter((a) =>
+          (lane.busLocalBlID && a.routeId && String(lane.busLocalBlID) === a.routeId) ||
+          (lane.busNo && a.routeName && normNo(lane.busNo) === normNo(a.routeName)));
+        for (const a of hit) {
+          if (a.min1 != null) out.push({ min: a.min1, label: lane.busNo });
+          if (a.min2 != null) out.push({ min: a.min2, label: lane.busNo });
+        }
+      }
+    } else {
+      const lane = (sp.lane && sp.lane[0]) || {};
+      const sid = SUBWAY_ID[lane.subwayCode];
+      const cands = sid ? list.filter((a) => a.subwayId === sid) : list;
+      const way = (sp.way || "").replace(/역$/, "");
+      let dir = way ? cands.filter((a) => (a.lineName || "").includes(way + "방면")) : [];
+      if (!dir.length && sp.wayCode) {
+        const want = sp.wayCode === 1 ? /상행|내선/ : /하행|외선/;
+        dir = cands.filter((a) => want.test(a.updn || ""));
+      }
+      for (const a of dir) if (a.min != null) out.push({ min: a.min, label: a.dest ? a.dest + "행" : "" });
+    }
+    const seen = new Set();
+    return out.sort((a, b) => a.min - b.min).filter((a) => {
+      const k = a.min + "|" + a.label;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+
+  const fmtArr = (a) => (a.min === 0 ? "곧 도착" : `${a.min}분 후`);
+  const hhmm = (d) => d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+  function loadRealtime() {
+    if (!PROXY) return;
+    const started = Date.now();
+    $$("#results .route").forEach(async (card) => {
+      const path = shownPaths[+card.dataset.pi];
+      const subs = path.subPath || [];
+      const fi = subs.findIndex((sp) => sp.trafficType === 1 || sp.trafficType === 2);
+      const box = $(".rt", card);
+      if (fi < 0 || !box) return;
+      const first = subs[fi];
+      const walk = subs.slice(0, fi).reduce((s, sp) => s + (sp.sectionTime || 0), 0);
+      const after = subs.slice(fi).reduce((s, sp) => s + (sp.sectionTime || 0), 0);
+      box.innerHTML = `<span class="rt-dim">⏱ 실시간 도착정보 확인 중…</span>`;
+
+      const data = await fetchLeg(first);
+      const arr = matchArrivals(first, data);
+      const l = laneInfo(first);
+      if (!arr.length) {
+        box.innerHTML = `<span class="rt-dim">⏱ ${esc(first.startName)} 실시간 정보 없음 (시간표 기준 ${path.info.totalTime}분)</span>`;
+        return;
+      }
+      const catchIt = arr.find((a) => a.min >= walk);
+      const shown = arr.slice(0, 3).map((a) =>
+        `<span class="${a.min < walk ? "miss" : a === catchIt ? "catch" : ""}">${fmtArr(a)}</span>`).join(" · ");
+      let eta;
+      if (catchIt) {
+        const t = new Date(started + (catchIt.min + after) * 60000);
+        const wait = catchIt.min - walk;
+        eta = `<div class="eta">→ 걸어서 ${walk}분${wait > 0 ? `, ${wait}분 대기` : ""} · <b>예상 도착 ${hhmm(t)}</b> <small>(약 ${catchIt.min + after}분)</small></div>`;
+      } else {
+        eta = `<div class="eta">→ 지금 오는 차는 걸어가면 놓쳐요 (정류장까지 ${walk}분). 다음 차 정보 대기 중</div>`;
+      }
+      box.innerHTML = `<div>${l.icon} <b>${esc(first.startName)}</b> ${esc(l.label)}: ${shown}</div>${eta}`;
+    });
+  }
+
+  // 자세히 보기를 열면 나머지 구간(환승)도 실시간 조회
+  document.addEventListener("toggle", async (e) => {
+    const d = e.target;
+    if (!PROXY || d.tagName !== "DETAILS" || !d.open) return;
+    const card = d.closest(".route");
+    const path = shownPaths[+card.dataset.pi];
+    for (const slot of $$(".rt-step", d)) {
+      const sp = path.subPath[+slot.dataset.leg];
+      slot.textContent = "⏱ 확인 중…";
+      const arr = matchArrivals(sp, await fetchLeg(sp));
+      slot.textContent = arr.length ? "⏱ 지금 기준: " + arr.slice(0, 3).map(fmtArr).join(" · ") : "⏱ 실시간 정보 없음";
+    }
+  }, true);
 
   // ---------- 길찾기 실행 ----------
   let busy = false;
@@ -251,7 +375,7 @@
     busy = true;
     notice("");
     $$(".dest").forEach((b) => b.classList.toggle("active", b.dataset.target === target));
-    lastPaths = []; render(); $("#kakaoLink").hidden = true; $("#refresh").hidden = true;
+    lastPaths = []; render(); $("#kakaoLink").hidden = true; $("#refresh").hidden = true; $("#rtRefresh").hidden = true;
 
     try {
       status("📍 현재 위치 찾는 중…");
@@ -278,7 +402,7 @@
         status(`${LABEL[target]}까지 경로 ${lastPaths.length}개 · ${usageText()}`);
       }
       render();
-
+      $("#rtRefresh").hidden = !PROXY;
     } catch (e) {
       status("");
       notice(esc(e.message));
@@ -348,6 +472,7 @@
   // ---------- 이벤트 ----------
   $$(".dest").forEach((b) => b.addEventListener("click", () => go(b.dataset.target)));
   $("#refresh").addEventListener("click", (e) => go(e.currentTarget.dataset.target, true));
+  $("#rtRefresh").addEventListener("click", () => { rtCache.clear(); loadRealtime(); });
   $("#btnSettings").addEventListener("click", () => ($("#viewSettings").hidden ? showSettings() : showMain()));
   $$("#sortBar button").forEach((b) => b.addEventListener("click", () => {
     sortMode = b.dataset.sort;

@@ -51,6 +51,12 @@ main { max-width: 640px; margin: 0 auto; padding: 16px; }
 .chip { color: #fff; border-radius: 6px; padding: 3px 8px; font-size: 13px; font-weight: 700; }
 .chip.walk { background: transparent; color: var(--sub); border: 1px dashed var(--line); font-weight: 500; }
 .arrow { color: var(--sub); font-size: 12px; }
+.rt { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 14px; line-height: 1.6; }
+.rt .catch { color: #16a34a; font-weight: 700; }
+.rt .miss { color: var(--sub); text-decoration: line-through; }
+.rt .eta { color: var(--text); }
+.rt .eta small, .rt-dim { color: var(--sub); }
+.rt-step { color: #16a34a; font-size: 13px; margin-top: 2px; }
 details { margin-top: 12px; }
 summary { color: var(--accent); font-size: 14px; cursor: pointer; }
 .steps { list-style: none; padding: 0; margin: 10px 0 0; }
