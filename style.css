@@ -56,6 +56,7 @@ main { max-width: 640px; margin: 0 auto; padding: 16px; }
 .rt .miss { color: var(--sub); text-decoration: line-through; }
 .rt .eta { color: var(--text); }
 .rt .eta small, .rt-dim { color: var(--sub); }
+.rt-debug { margin-left: 6px; font-size: 12px; color: var(--accent); }
 .rt-step { color: #16a34a; font-size: 13px; margin-top: 2px; }
 details { margin-top: 12px; }
 summary { color: var(--accent); font-size: 14px; cursor: pointer; }

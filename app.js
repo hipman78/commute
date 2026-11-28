@@ -263,14 +263,17 @@
       : `s|${sp.startName}`;
   }
 
+  function legQuery(sp) {
+    return sp.trafficType === 2
+      ? `/bus?ars=${encodeURIComponent(sp.startArsID || "")}&local=${encodeURIComponent(sp.startLocalStationID || "")}&x=${sp.startX || ""}&y=${sp.startY || ""}`
+      : `/subway?name=${encodeURIComponent(sp.startName || "")}`;
+  }
+
   function fetchLeg(sp) {
     const key = legKey(sp);
     const c = rtCache.get(key);
     if (c && Date.now() - c.at < RT_TTL) return c.promise;
-    const qs = sp.trafficType === 2
-      ? `/bus?ars=${encodeURIComponent(sp.startArsID || "")}&local=${encodeURIComponent(sp.startLocalStationID || "")}&x=${sp.startX || ""}&y=${sp.startY || ""}`
-      : `/subway?name=${encodeURIComponent(sp.startName || "")}`;
-    const promise = fetch(PROXY + qs).then((r) => r.json()).catch(() => ({ list: [], error: "연결 실패" }));
+    const promise = fetch(PROXY + legQuery(sp)).then((r) => r.json()).catch(() => ({ list: [], error: "연결 실패" }));
     rtCache.set(key, { at: Date.now(), promise });
     return promise;
   }
@@ -283,8 +286,9 @@
     const out = [];
     if (sp.trafficType === 2) {
       for (const lane of sp.lane || []) {
+        const id = String(lane.busLocalBlID || "").replace(/\D/g, "");
         const hit = list.filter((a) =>
-          (lane.busLocalBlID && a.routeId && String(lane.busLocalBlID) === a.routeId) ||
+          (id && a.routeId && id === String(a.routeId).replace(/\D/g, "")) ||
           (lane.busNo && a.routeName && normNo(lane.busNo) === normNo(a.routeName)));
         for (const a of hit) {
           if (a.min1 != null) out.push({ min: a.min1, label: lane.busNo });
@@ -333,7 +337,11 @@
       const arr = matchArrivals(first, data);
       const l = laneInfo(first);
       if (!arr.length) {
-        box.innerHTML = `<span class="rt-dim">⏱ ${esc(first.startName)} 실시간 정보 없음 (시간표 기준 ${path.info.totalTime}분)</span>`;
+        const dbg = `${PROXY}${legQuery(first)}&raw=1&odsay=${encodeURIComponent(JSON.stringify({
+          no: (first.lane || []).map((l) => l.busNo || l.name), id: (first.lane || []).map((l) => l.busLocalBlID || l.subwayCode),
+          way: first.way, wayCode: first.wayCode }))}`;
+        box.innerHTML = `<span class="rt-dim">⏱ ${esc(first.startName)} 실시간 정보 없음 (시간표 기준 ${path.info.totalTime}분)</span>
+          <a class="rt-debug" href="${esc(dbg)}" target="_blank" rel="noopener">원인 보기</a>`;
         return;
       }
       const catchIt = arr.find((a) => a.min >= walk);
