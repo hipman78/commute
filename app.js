@@ -250,7 +250,17 @@
   // ---------- 실시간 도착정보 (Cloudflare Worker 경유) ----------
   let shownPaths = [];
   const rtCache = new Map(); // key -> { at, promise }
-  const RT_TTL = 45000;
+  const RT_TTL = 20000;      // 같은 정류장은 20초 안에는 다시 묻지 않음
+  const RT_AUTO = 30000;     // 화면을 보고 있으면 30초마다 자동 갱신
+  const hhmmss = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+  setInterval(() => {
+    if (PROXY && !document.hidden && shownPaths.length && $("#mapView").hidden) loadRealtime();
+  }, RT_AUTO);
+  document.addEventListener("visibilitychange", () => {
+    // 다른 앱 보다가 돌아오면 바로 최신으로
+    if (PROXY && !document.hidden && shownPaths.length) { rtCache.clear(); loadRealtime(); }
+  });
 
   // ODsay subwayCode → 서울 실시간 API subwayId
   const SUBWAY_ID = {
@@ -332,7 +342,8 @@
       const first = subs[fi];
       const walk = subs.slice(0, fi).reduce((s, sp) => s + (sp.sectionTime || 0), 0);
       const after = subs.slice(fi).reduce((s, sp) => s + (sp.sectionTime || 0), 0);
-      box.innerHTML = `<span class="rt-dim">⏱ 실시간 도착정보 확인 중…</span>`;
+      if (!box.innerHTML.trim()) box.innerHTML = `<span class="rt-dim">⏱ 실시간 도착정보 확인 중…</span>`;
+      else box.classList.add("updating");
 
       const data = await fetchLeg(first);
       const arr = matchArrivals(first, data);
@@ -343,6 +354,7 @@
           way: first.way, wayCode: first.wayCode }))}`;
         box.innerHTML = `<span class="rt-dim">⏱ ${esc(first.startName)} 실시간 정보 없음 (시간표 기준 ${path.info.totalTime}분)</span>
           <a class="rt-debug" href="${esc(dbg)}" target="_blank" rel="noopener">원인 보기</a>`;
+        box.classList.remove("updating");
         return;
       }
       const catchIt = arr.find((a) => a.min >= walk);
@@ -356,7 +368,9 @@
       } else {
         eta = `<div class="eta">→ 지금 오는 차는 걸어가면 놓쳐요 (정류장까지 ${walk}분). 다음 차 정보 대기 중</div>`;
       }
-      box.innerHTML = `<div>${l.icon} <b>${esc(first.startName)}</b> ${esc(l.label)}: ${shown}</div>${eta}`;
+      const src = `<div class="rt-src">${esc(data.source || "")}${data.at ? ` · ${hhmmss(data.at)} 기준` : ""} · 30초마다 자동 갱신</div>`;
+      box.innerHTML = `<div>${l.icon} <b>${esc(first.startName)}</b> ${esc(l.label)}: ${shown}</div>${eta}${src}`;
+      box.classList.remove("updating");
     });
   }
 
@@ -468,7 +482,7 @@
     busy = true;
     notice("");
     $$(".dest").forEach((b) => b.classList.toggle("active", b.dataset.target === target));
-    lastPaths = []; render(); $("#kakaoLink").hidden = true; $("#refresh").hidden = true; $("#rtRefresh").hidden = true;
+    lastPaths = []; render(); $("#kakaoLink").hidden = true; $("#refresh").hidden = true; $$(".rt-refresh").forEach((b) => (b.hidden = true));
 
     try {
       status("📍 현재 위치 찾는 중…");
@@ -496,7 +510,7 @@
         status(`${LABEL[target]}까지 경로 ${lastPaths.length}개 · ${usageText()}`);
       }
       render();
-      $("#rtRefresh").hidden = !PROXY;
+      $$(".rt-refresh").forEach((b) => (b.hidden = !PROXY));
     } catch (e) {
       status("");
       notice(esc(e.message));
@@ -566,7 +580,7 @@
   // ---------- 이벤트 ----------
   $$(".dest").forEach((b) => b.addEventListener("click", () => go(b.dataset.target)));
   $("#refresh").addEventListener("click", (e) => go(e.currentTarget.dataset.target, true));
-  $("#rtRefresh").addEventListener("click", () => { rtCache.clear(); loadRealtime(); });
+  $$(".rt-refresh").forEach((b) => b.addEventListener("click", () => { rtCache.clear(); loadRealtime(); }));
   $("#btnSettings").addEventListener("click", () => ($("#viewSettings").hidden ? showSettings() : showMain()));
   $$("#sortBar button").forEach((b) => b.addEventListener("click", () => {
     sortMode = b.dataset.sort;

@@ -9,6 +9,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -37,6 +38,7 @@ main { max-width: 640px; margin: 0 auto; padding: 16px; }
 .status { color: var(--sub); font-size: 14px; min-height: 20px; text-align: center; }
 
 .refresh { display: block; margin: 0 auto 12px; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--sub); }
+.refresh.rt-top { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 .sort { display: flex; gap: 6px; overflow-x: auto; margin: 4px 0 12px; }
 .sort button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 14px; white-space: nowrap; }
 .sort button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
@@ -56,6 +58,8 @@ main { max-width: 640px; margin: 0 auto; padding: 16px; }
 .rt .miss { color: var(--sub); text-decoration: line-through; }
 .rt .eta { color: var(--text); }
 .rt .eta small, .rt-dim { color: var(--sub); }
+.rt-src { color: var(--sub); font-size: 11px; margin-top: 4px; }
+.rt.updating { opacity: .6; transition: opacity .2s; }
 .rt-debug { margin-left: 6px; font-size: 12px; color: var(--accent); }
 .rt-step { color: #16a34a; font-size: 13px; margin-top: 2px; }
 details { margin-top: 12px; }
