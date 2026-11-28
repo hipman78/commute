@@ -59,6 +59,7 @@ main { max-width: 640px; margin: 0 auto; padding: 16px; }
 .rt .eta { color: var(--text); }
 .rt .eta small, .rt-dim { color: var(--sub); }
 .rt-src { color: var(--sub); font-size: 11px; margin-top: 4px; }
+.rt-src a { color: inherit; }
 .rt.updating { opacity: .6; transition: opacity .2s; }
 .rt-debug { margin-left: 6px; font-size: 12px; color: var(--accent); }
 .rt-step { color: #16a34a; font-size: 13px; margin-top: 2px; }

@@ -368,7 +368,7 @@
       } else {
         eta = `<div class="eta">→ 지금 오는 차는 걸어가면 놓쳐요 (정류장까지 ${walk}분). 다음 차 정보 대기 중</div>`;
       }
-      const src = `<div class="rt-src">${esc(data.source || "")}${data.at ? ` · ${hhmmss(data.at)} 기준` : ""} · 30초마다 자동 갱신</div>`;
+      const src = `<div class="rt-src"><a href="${esc(PROXY + legQuery(first) + "&raw=1")}" target="_blank" rel="noopener">${esc(data.source || "")}</a>${data.at ? ` · ${hhmmss(data.at)} 기준` : ""} · 30초마다 자동 갱신</div>`;
       box.innerHTML = `<div>${l.icon} <b>${esc(first.startName)}</b> ${esc(l.label)}: ${shown}</div>${eta}${src}`;
       box.classList.remove("updating");
     });
