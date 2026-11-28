@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>출퇴근 길찾기</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>🚇 출퇴근 길찾기</h1>
+  <button id="btnSettings" class="icon" aria-label="설정">⚙️</button>
+</header>
+
+<main>
+  <div id="notice" class="notice" hidden></div>
+
+  <!-- 메인 화면 -->
+  <section id="viewMain">
+    <div class="go">
+      <button class="dest" data-target="home"><span class="emoji">🏠</span><span>집으로</span></button>
+      <button class="dest" data-target="work"><span class="emoji">🏢</span><span>회사로</span></button>
+    </div>
+    <p id="status" class="status"></p>
+    <button id="refresh" class="refresh" hidden>🔄 새로 검색하기 (검색 1회 사용)</button>
+
+    <div id="sortBar" class="sort" hidden>
+      <button data-sort="default" class="on">추천</button>
+      <button data-sort="time">최소시간</button>
+      <button data-sort="transfer">최소환승</button>
+      <button data-sort="walk">최소도보</button>
+    </div>
+    <div id="results"></div>
+    <a id="kakaoLink" class="kakao" target="_blank" rel="noopener" hidden>카카오맵에서 지도로 보기 →</a>
+  </section>
+
+  <!-- 설정 화면 -->
+  <section id="viewSettings" hidden>
+    <h2>주소 등록</h2>
+    <p class="hint">도로명·지번 주소나 건물 이름(예: 강남역, 롯데월드타워)을 입력하세요. 주소는 이 휴대폰에만 저장됩니다.</p>
+
+    <div class="place" data-key="home">
+      <label>🏠 집</label>
+      <div class="row"><input type="text" placeholder="예: 서울 마포구 월드컵북로 396"><button class="find">찾기</button></div>
+      <p class="resolved"></p>
+    </div>
+    <div class="place" data-key="work">
+      <label>🏢 회사</label>
+      <div class="row"><input type="text" placeholder="예: 서울 중구 세종대로 110"><button class="find">찾기</button></div>
+      <p class="resolved"></p>
+    </div>
+
+    <button id="btnSave" class="primary">저장</button>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

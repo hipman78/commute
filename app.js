@@ -1,0 +1,365 @@
+(() => {
+  "use strict";
+
+  const CFG = window.APP_CONFIG || {};
+  const STORE_KEY = "commute.places.v1";
+  const LABEL = { home: "집", work: "회사" };
+
+  // 수도권 지하철 노선 색 (ODsay subwayCode 기준)
+  const SUBWAY_COLOR = {
+    1: "#0052A4", 2: "#00A84D", 3: "#EF7C1C", 4: "#00A5DE", 5: "#996CAC",
+    6: "#CD7C2F", 7: "#747F00", 8: "#E6186C", 9: "#BDB092",
+    21: "#7CA8D5", 22: "#ED8B00", // 인천1·2
+    101: "#0090D2", 102: "#5D7A9C", 104: "#77C4A3", 107: "#77C4A3", 108: "#0C8E72",
+    109: "#D4003B", 110: "#FDA600", 112: "#F5A200", 113: "#B7C452", 114: "#81A914",
+    115: "#4E67A5", 116: "#F5A200", 117: "#B0CE18",
+  };
+  // ODsay 버스 type 기준
+  const BUS_COLOR = {
+    1: "#33CC99", 2: "#0068B7", 3: "#53B332", 4: "#E60012", 5: "#00A0E9",
+    6: "#B5B5B5", 10: "#E60012", 11: "#3D5BAB", 12: "#5BB025", 13: "#F2B70A",
+    14: "#E60012", 15: "#E60012", 26: "#E60012",
+  };
+  const WALK_COLOR = "#cbd5e1";
+
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------- 저장소 ----------
+  function loadPlaces() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
+  }
+  function savePlaces(p) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); return true; } catch { return false; }
+  }
+  let places = loadPlaces();
+
+  // ---------- 안내 ----------
+  function notice(msg) {
+    const n = $("#notice");
+    if (!msg) { n.hidden = true; return; }
+    n.innerHTML = msg; n.hidden = false;
+  }
+  const status = (msg) => { $("#status").textContent = msg || ""; };
+
+  const keyMissing = (k) => !k || k.startsWith("여기에");
+
+  // ---------- 카카오 SDK (주소 → 좌표) ----------
+  let kakaoReady = null;
+  function loadKakao() {
+    if (kakaoReady) return kakaoReady;
+    kakaoReady = new Promise((resolve, reject) => {
+      if (keyMissing(CFG.KAKAO_JS_KEY)) return reject(new Error("config.js에 카카오 JavaScript 키를 넣어주세요."));
+      const s = document.createElement("script");
+      s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(CFG.KAKAO_JS_KEY)}&libraries=services&autoload=false`;
+      s.onload = () => window.kakao.maps.load(() => resolve(window.kakao));
+      s.onerror = () => reject(new Error("카카오 지도 SDK를 불러오지 못했어요. 카카오 개발자 사이트에 사이트 도메인이 등록됐는지 확인해 주세요."));
+      document.head.appendChild(s);
+    });
+    kakaoReady.catch(() => { kakaoReady = null; });
+    return kakaoReady;
+  }
+
+  async function geocode(query) {
+    const kakao = await loadKakao();
+    const svc = kakao.maps.services;
+    // 1) 주소 검색
+    const byAddr = await new Promise((res) => new svc.Geocoder().addressSearch(query, (r, st) => res(st === svc.Status.OK ? r : [])));
+    if (byAddr.length) {
+      const r = byAddr[0];
+      return { lat: +r.y, lng: +r.x, address: (r.road_address && r.road_address.address_name) || r.address_name };
+    }
+    // 2) 장소(건물·역 이름) 검색
+    const byPlace = await new Promise((res) => new svc.Places().keywordSearch(query, (r, st) => res(st === svc.Status.OK ? r : [])));
+    if (byPlace.length) {
+      const r = byPlace[0];
+      return { lat: +r.y, lng: +r.x, address: `${r.place_name} (${r.road_address_name || r.address_name})` };
+    }
+    return null;
+  }
+
+  // ---------- 현재 위치 ----------
+  function getPosition() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error("이 브라우저는 위치 기능을 지원하지 않아요."));
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        (e) => reject(new Error(e.code === 1
+          ? "위치 권한이 꺼져 있어요. 브라우저 설정에서 이 사이트의 위치 권한을 허용해 주세요."
+          : "현재 위치를 찾지 못했어요. 잠시 후 다시 시도해 주세요.")),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+      );
+    });
+  }
+
+  // ---------- 캐시 & 사용량 (ODsay 무료: 하루 30회) ----------
+  const CACHE_KEY = "commute.cache.v1";
+  const USAGE_KEY = "commute.usage.v1";
+  const CACHE_MINUTES = 10;   // 이 시간 안에
+  const CACHE_METERS = 300;   // 이 거리 안에서 다시 누르면 저장된 결과 사용
+  const DAILY_LIMIT = 30;
+
+  function readJSON(k, fallback) {
+    try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; }
+  }
+  function writeJSON(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 불가 시 무시 */ }
+  }
+  function distanceM(a, b) {
+    const R = 6371000, rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function getCached(target, here, dest) {
+    const c = readJSON(CACHE_KEY, {})[target];
+    if (!c) return null;
+    const fresh = Date.now() - c.at < CACHE_MINUTES * 60000;
+    const sameStart = distanceM(c.from, here) < CACHE_METERS;
+    const sameDest = Math.abs(c.to.lat - dest.lat) < 1e-6 && Math.abs(c.to.lng - dest.lng) < 1e-6;
+    return fresh && sameStart && sameDest ? c : null;
+  }
+  function putCache(target, here, dest, paths) {
+    const all = readJSON(CACHE_KEY, {});
+    all[target] = { at: Date.now(), from: here, to: { lat: dest.lat, lng: dest.lng }, paths };
+    writeJSON(CACHE_KEY, all);
+  }
+  const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD
+  function usedToday() {
+    const u = readJSON(USAGE_KEY, {});
+    return u.date === today() ? u.count : 0;
+  }
+  function addUsage() {
+    writeJSON(USAGE_KEY, { date: today(), count: usedToday() + 1 });
+  }
+  function usageText() {
+    const n = usedToday();
+    return `오늘 검색 ${n}/${DAILY_LIMIT}회`;
+  }
+
+  // ---------- ODsay 대중교통 경로 ----------
+  async function searchTransit(from, to) {
+    if (keyMissing(CFG.ODSAY_KEY)) throw new Error("config.js에 ODsay API 키를 넣어주세요.");
+    const url = "https://api.odsay.com/v1/api/searchPubTransPathT"
+      + `?SX=${from.lng}&SY=${from.lat}&EX=${to.lng}&EY=${to.lat}`
+      + `&apiKey=${encodeURIComponent(CFG.ODSAY_KEY)}`;
+    let data;
+    try {
+      const res = await fetch(url);
+      addUsage();
+      data = await res.json();
+    } catch {
+      throw new Error("경로 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.");
+    }
+    if (data.error) {
+      const e = Array.isArray(data.error) ? data.error[0] : data.error;
+      const code = String(e.code ?? "");
+      const msg = e.msg || e.message || "알 수 없는 오류";
+      if (code === "-98") throw new Error("출발지와 도착지가 700m 이내예요. 걸어가시는 게 빨라요 🚶");
+      if (/key|인증|apikey|ApiKey/i.test(msg) || code === "500" || code === "-8") {
+        throw new Error(`ODsay 키 오류: ${msg}. ODsay에 등록한 URI가 https://hipman78.github.io 인지 확인해 주세요.`);
+      }
+      throw new Error(`경로를 찾지 못했어요 (${msg})`);
+    }
+    return (data.result && data.result.path) || [];
+  }
+
+  // ---------- 화면 그리기 ----------
+  let lastPaths = [];
+  let sortMode = "default";
+
+  function laneInfo(sp) {
+    const lane = (sp.lane && sp.lane[0]) || {};
+    if (sp.trafficType === 1) {
+      return { color: SUBWAY_COLOR[lane.subwayCode] || "#6b7280", label: lane.name || "지하철", icon: "🚇" };
+    }
+    if (sp.trafficType === 2) {
+      const nums = (sp.lane || []).map((l) => l.busNo).filter(Boolean);
+      return { color: BUS_COLOR[lane.type] || "#2563eb", label: nums.length ? nums.slice(0, 3).join("/") + (nums.length > 3 ? " 외" : "") : "버스", icon: "🚌" };
+    }
+    return { color: WALK_COLOR, label: "도보", icon: "🚶" };
+  }
+
+  function sorted(paths) {
+    const p = paths.map((x, i) => ({ x, i }));
+    const tr = (x) => (x.info.busTransitCount || 0) + (x.info.subwayTransitCount || 0);
+    const by = {
+      time: (a, b) => a.x.info.totalTime - b.x.info.totalTime,
+      transfer: (a, b) => tr(a.x) - tr(b.x) || a.x.info.totalTime - b.x.info.totalTime,
+      walk: (a, b) => a.x.info.totalWalk - b.x.info.totalWalk || a.x.info.totalTime - b.x.info.totalTime,
+    }[sortMode];
+    if (by) p.sort(by);
+    return p.map((o) => o.x);
+  }
+
+  function render() {
+    const box = $("#results");
+    if (!lastPaths.length) { box.innerHTML = ""; $("#sortBar").hidden = true; return; }
+    $("#sortBar").hidden = false;
+
+    box.innerHTML = sorted(lastPaths).slice(0, 6).map((path) => {
+      const info = path.info;
+      const transfers = Math.max(0, (info.busTransitCount || 0) + (info.subwayTransitCount || 0) - 1);
+      const subs = path.subPath || [];
+      const total = subs.reduce((s, sp) => s + (sp.sectionTime || 0), 0) || 1;
+
+      const bar = subs.filter((sp) => sp.sectionTime > 0).map((sp) => {
+        const l = laneInfo(sp);
+        return `<span style="width:${(sp.sectionTime / total) * 100}%;background:${l.color}"></span>`;
+      }).join("");
+
+      const chips = subs.filter((sp) => sp.trafficType !== 3 || sp.sectionTime > 0).map((sp) => {
+        const l = laneInfo(sp);
+        if (sp.trafficType === 3) return `<span class="chip walk">🚶 ${sp.sectionTime}분</span>`;
+        return `<span class="chip" style="background:${l.color}">${l.icon} ${esc(l.label)}</span>`;
+      }).join('<span class="arrow">›</span>');
+
+      const steps = subs.map((sp) => {
+        const l = laneInfo(sp);
+        if (sp.trafficType === 3) {
+          if (!sp.sectionTime) return "";
+          return `<li><span class="dot" style="background:${l.color}"></span><div>도보 ${sp.sectionTime}분 <small>(${sp.distance}m)</small></div></li>`;
+        }
+        const dir = sp.way ? ` · ${esc(sp.way)} 방면` : "";
+        return `<li><span class="dot" style="background:${l.color}"></span><div>
+          <b>${l.icon} ${esc(l.label)}</b>${dir}<br>
+          ${esc(sp.startName)} 승차 → ${esc(sp.endName)} 하차<br>
+          <small>${sp.stationCount}개 ${sp.trafficType === 1 ? "역" : "정류장"} · ${sp.sectionTime}분</small>
+        </div></li>`;
+      }).join("");
+
+      return `<article class="route">
+        <div class="head">
+          <span class="time">${info.totalTime}분</span>
+          <span class="meta">환승 ${transfers}회 · ${Number(info.payment || 0).toLocaleString()}원 · 도보 ${info.totalWalk}m</span>
+        </div>
+        <div class="bar">${bar}</div>
+        <div class="chips">${chips}</div>
+        <details><summary>자세히 보기</summary><ul class="steps">${steps}</ul></details>
+      </article>`;
+    }).join("");
+  }
+
+  // ---------- 길찾기 실행 ----------
+  let busy = false;
+  async function go(target, force = false) {
+    if (busy) return;
+    const dest = places[target];
+    if (!dest) { showSettings(); notice(`먼저 ${LABEL[target]} 주소를 등록해 주세요.`); return; }
+
+    busy = true;
+    notice("");
+    $$(".dest").forEach((b) => b.classList.toggle("active", b.dataset.target === target));
+    lastPaths = []; render(); $("#kakaoLink").hidden = true; $("#refresh").hidden = true;
+
+    try {
+      status("📍 현재 위치 찾는 중…");
+      const here = await getPosition();
+      const k = $("#kakaoLink");
+      k.href = `https://map.kakao.com/link/from/현재위치,${here.lat},${here.lng}/to/${encodeURIComponent(LABEL[target])},${dest.lat},${dest.lng}`;
+      k.hidden = false;
+
+      const cached = !force && getCached(target, here, dest);
+      if (cached) {
+        lastPaths = cached.paths;
+        const mins = Math.max(0, Math.round((Date.now() - cached.at) / 60000));
+        status(`${mins ? mins + "분 전" : "방금"} 검색한 결과예요 (검색 횟수 안 씀) · ${usageText()}`);
+        $("#refresh").hidden = false;
+        $("#refresh").dataset.target = target;
+      } else {
+        if (usedToday() >= DAILY_LIMIT) {
+          throw new Error(`오늘 무료 검색 ${DAILY_LIMIT}회를 다 썼어요. 내일 다시 쓸 수 있어요. (지금은 아래 카카오맵 링크를 이용해 주세요)`);
+        }
+        status(`🔎 ${LABEL[target]}까지 경로 찾는 중…`);
+        lastPaths = await searchTransit(here, dest);
+        if (!lastPaths.length) throw new Error("대중교통 경로가 없어요.");
+        putCache(target, here, dest, lastPaths);
+        status(`${LABEL[target]}까지 경로 ${lastPaths.length}개 · ${usageText()}`);
+      }
+      render();
+
+    } catch (e) {
+      status("");
+      notice(esc(e.message));
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ---------- 설정 화면 ----------
+  const draft = {};
+  function showSettings() {
+    $("#viewMain").hidden = true;
+    $("#viewSettings").hidden = false;
+    $$(".place").forEach((el) => {
+      const key = el.dataset.key;
+      const p = places[key];
+      draft[key] = p || null;
+      $("input", el).value = p ? p.query : "";
+      const r = $(".resolved", el);
+      r.className = "resolved" + (p ? " ok" : "");
+      r.textContent = p ? `✓ ${p.address}` : "";
+    });
+  }
+  function showMain() {
+    $("#viewSettings").hidden = true;
+    $("#viewMain").hidden = false;
+  }
+
+  async function findPlace(el) {
+    const key = el.dataset.key;
+    const q = $("input", el).value.trim();
+    const r = $(".resolved", el);
+    if (!q) { r.className = "resolved err"; r.textContent = "주소를 입력해 주세요."; return false; }
+    r.className = "resolved"; r.textContent = "찾는 중…";
+    try {
+      const g = await geocode(q);
+      if (!g) { draft[key] = null; r.className = "resolved err"; r.textContent = "찾지 못했어요. 주소를 조금 더 자세히 적어주세요."; return false; }
+      draft[key] = { ...g, query: q };
+      r.className = "resolved ok"; r.textContent = `✓ ${g.address}`;
+      return true;
+    } catch (e) {
+      r.className = "resolved err"; r.textContent = e.message; return false;
+    }
+  }
+
+  $$(".place").forEach((el) => {
+    $(".find", el).addEventListener("click", () => findPlace(el));
+    $("input", el).addEventListener("keydown", (e) => { if (e.key === "Enter") findPlace(el); });
+    $("input", el).addEventListener("input", () => { draft[el.dataset.key] = null; $(".resolved", el).textContent = ""; });
+  });
+
+  $("#btnSave").addEventListener("click", async () => {
+    const btn = $("#btnSave");
+    btn.disabled = true;
+    for (const el of $$(".place")) {
+      if (!draft[el.dataset.key] && $("input", el).value.trim()) await findPlace(el);
+    }
+    btn.disabled = false;
+    if (!draft.home && !draft.work) return;
+    places = { ...(draft.home && { home: draft.home }), ...(draft.work && { work: draft.work }) };
+    if (!savePlaces(places)) notice("이 브라우저에서는 주소를 저장할 수 없어요 (사생활 보호 모드인지 확인해 주세요).");
+    else notice("");
+    showMain();
+    status("저장했어요. 집으로 / 회사로 버튼을 눌러보세요.");
+  });
+
+  // ---------- 이벤트 ----------
+  $$(".dest").forEach((b) => b.addEventListener("click", () => go(b.dataset.target)));
+  $("#refresh").addEventListener("click", (e) => go(e.currentTarget.dataset.target, true));
+  $("#btnSettings").addEventListener("click", () => ($("#viewSettings").hidden ? showSettings() : showMain()));
+  $$("#sortBar button").forEach((b) => b.addEventListener("click", () => {
+    sortMode = b.dataset.sort;
+    $$("#sortBar button").forEach((x) => x.classList.toggle("on", x === b));
+    render();
+  }));
+
+  // ---------- 시작 ----------
+  const missing = [];
+  if (keyMissing(CFG.ODSAY_KEY)) missing.push("ODsay API 키");
+  if (keyMissing(CFG.KAKAO_JS_KEY)) missing.push("카카오 JavaScript 키");
+  if (missing.length) notice(`⚠️ <b>config.js</b>에 ${missing.join(", ")}를 넣어야 앱이 동작해요.`);
+
+  if (!places.home && !places.work) showSettings();
+})();
