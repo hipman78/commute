@@ -240,6 +240,7 @@
         <div class="bar">${bar}</div>
         <div class="chips">${chips}</div>
         ${PROXY ? '<div class="rt"></div>' : ""}
+        <button class="map-btn">🗺 지도로 보기</button>
         <details><summary>자세히 보기</summary><ul class="steps">${steps}</ul></details>
       </article>`;
     }).join("");
@@ -373,6 +374,90 @@
     }
   }, true);
 
+
+  // ---------- 경로 지도 보기 (카카오 지도, 추가 검색 횟수 없음) ----------
+  let lastHere = null, lastDest = null, lastTarget = null;
+  let mapObj = null, mapLayers = [];
+
+  function closeMap(fromPop) {
+    const v = $("#mapView");
+    if (v.hidden) return;
+    v.hidden = true;
+    document.body.classList.remove("no-scroll");
+    if (!fromPop && history.state && history.state.map) history.back();
+  }
+  window.addEventListener("popstate", () => closeMap(true));
+
+  async function openMap(path) {
+    if (!lastHere || !lastDest) return;
+    const v = $("#mapView");
+    v.hidden = false;
+    document.body.classList.add("no-scroll");
+    history.pushState({ map: true }, "");
+    $("#mapTitle").textContent = `${LABEL[lastTarget]}까지 ${path.info.totalTime}분`;
+    $("#mapLegend").innerHTML = (path.subPath || [])
+      .filter((sp) => sp.trafficType !== 3)
+      .map((sp) => { const l = laneInfo(sp); return `<span class="chip" style="background:${l.color}">${l.icon} ${esc(l.label)}</span>`; })
+      .join('<span class="arrow">›</span>');
+
+    let kakao;
+    try { kakao = await loadKakao(); } catch (e) { $("#map").innerHTML = `<p class="map-err">${esc(e.message)}</p>`; return; }
+    const K = kakao.maps;
+    const P = (lat, lng) => new K.LatLng(lat, lng);
+
+    if (!mapObj) mapObj = new K.Map($("#map"), { center: P(lastHere.lat, lastHere.lng), level: 6 });
+    mapObj.relayout();
+    mapLayers.forEach((o) => o.setMap(null));
+    mapLayers = [];
+    const add = (o) => { o.setMap(mapObj); mapLayers.push(o); return o; };
+    const bounds = new K.LatLngBounds();
+    const pin = (pt, html, cls) => add(new K.CustomOverlay({ position: pt, content: `<div class="pin ${cls || ""}">${html}</div>`, yAnchor: 1.25 }));
+
+    const subs = path.subPath || [];
+    const start = P(lastHere.lat, lastHere.lng), end = P(lastDest.lat, lastDest.lng);
+    bounds.extend(start); bounds.extend(end);
+
+    // 각 교통수단 구간의 좌표 (정류장 순서대로)
+    const legPts = subs.map((sp) => {
+      if (sp.trafficType === 3) return null;
+      const st = (sp.passStopList && sp.passStopList.stations) || [];
+      const pts = st.map((s) => P(+s.y, +s.x));
+      if (!pts.length && sp.startY) pts.push(P(+sp.startY, +sp.startX), P(+sp.endY, +sp.endX));
+      return pts;
+    });
+
+    let prevEnd = start;
+    subs.forEach((sp, i) => {
+      if (sp.trafficType === 3) {
+        // 도보: 이전 지점 → 다음 교통수단 승차 지점(없으면 도착지)
+        const next = legPts.slice(i + 1).find((p) => p && p.length);
+        const to = next ? next[0] : end;
+        add(new K.Polyline({ path: [prevEnd, to], strokeWeight: 4, strokeColor: "#64748b", strokeOpacity: 0.9, strokeStyle: "shortdash" }));
+        prevEnd = to;
+        return;
+      }
+      const pts = legPts[i];
+      if (!pts.length) return;
+      const l = laneInfo(sp);
+      add(new K.Polyline({ path: pts, strokeWeight: 7, strokeColor: l.color, strokeOpacity: 0.95, strokeStyle: "solid" }));
+      pts.forEach((p) => bounds.extend(p));
+      pin(pts[0], `${l.icon} ${esc(l.label)} <b>${esc(sp.startName)}</b> 승차`, "");
+      pin(pts[pts.length - 1], `${esc(sp.endName)} 하차`, "off");
+      prevEnd = pts[pts.length - 1];
+    });
+
+    pin(start, "📍 현재 위치", "here");
+    pin(end, `${lastTarget === "home" ? "🏠" : "🏢"} ${LABEL[lastTarget]}`, "goal");
+    mapObj.setBounds(bounds, 60, 40, 60, 40);
+  }
+
+  $("#mapClose").addEventListener("click", () => closeMap(false));
+  $("#results").addEventListener("click", (e) => {
+    const b = e.target.closest(".map-btn");
+    if (!b) return;
+    openMap(shownPaths[+b.closest(".route").dataset.pi]);
+  });
+
   // ---------- 길찾기 실행 ----------
   let busy = false;
   async function go(target, force = false) {
@@ -388,6 +473,7 @@
     try {
       status("📍 현재 위치 찾는 중…");
       const here = await getPosition();
+      lastHere = here; lastDest = dest; lastTarget = target;
       const k = $("#kakaoLink");
       k.href = `https://map.kakao.com/link/from/현재위치,${here.lat},${here.lng}/to/${encodeURIComponent(LABEL[target])},${dest.lat},${dest.lng}`;
       k.hidden = false;
