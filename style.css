@@ -71,6 +71,20 @@ body.no-scroll { overflow: hidden; }
 .map-head { display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
 .map-close { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
 #map { flex: 1; min-height: 0; }
+.map-legend .chip { cursor: pointer; }
+.map-legend .chip.all { background: var(--bg); color: var(--text); border: 1px solid var(--line); }
+.map-legend .chip.sel { outline: 3px solid var(--accent); outline-offset: 1px; }
+.map-info:empty { display: none; }
+.map-info { padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+.map-info small { color: var(--sub); }
+.route .chip[data-leg] { cursor: pointer; }
+.steps li.leg { cursor: pointer; border-radius: 8px; }
+.steps li.leg:active { background: var(--bg); }
+.steps li.leg > div { flex: 1; }
+.go-map { opacity: .5; font-size: 14px; }
+.crowd { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; vertical-align: 1px; }
+.crowd.c1 { background: #16a34a; } .crowd.c2 { background: #ca8a04; } .crowd.c3 { background: #dc2626; } .crowd.c4 { background: #7c3aed; }
+.seat { margin-left: 4px; font-size: 11px; color: var(--sub); }
 .map-legend { padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); background: var(--card); border-top: 1px solid var(--line); }
 .map-err { padding: 16px; color: #dc2626; }
 .pin { background: #fff; color: #111827; border: 1px solid #cbd5e1; border-radius: 8px; padding: 3px 7px; font-size: 12px; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.2); }

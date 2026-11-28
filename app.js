@@ -211,25 +211,25 @@
         return `<span style="width:${(sp.sectionTime / total) * 100}%;background:${l.color}"></span>`;
       }).join("");
 
-      const chips = subs.filter((sp) => sp.trafficType !== 3 || sp.sectionTime > 0).map((sp) => {
+      const chips = subs.map((sp, li) => ({ sp, li })).filter(({ sp }) => sp.trafficType !== 3 || sp.sectionTime > 0).map(({ sp, li }) => {
         const l = laneInfo(sp);
-        if (sp.trafficType === 3) return `<span class="chip walk">🚶 ${sp.sectionTime}분</span>`;
-        return `<span class="chip" style="background:${l.color}">${l.icon} ${esc(l.label)}</span>`;
+        if (sp.trafficType === 3) return `<span class="chip walk" data-leg="${li}">🚶 ${sp.sectionTime}분</span>`;
+        return `<span class="chip" data-leg="${li}" style="background:${l.color}">${l.icon} ${esc(l.label)}</span>`;
       }).join('<span class="arrow">›</span>');
 
       const steps = subs.map((sp, li) => {
         const l = laneInfo(sp);
         if (sp.trafficType === 3) {
           if (!sp.sectionTime) return "";
-          return `<li><span class="dot" style="background:${l.color}"></span><div>도보 ${sp.sectionTime}분 <small>(${sp.distance}m)</small></div></li>`;
+          return `<li class="leg" data-leg="${li}"><span class="dot" style="background:${l.color}"></span><div>도보 ${sp.sectionTime}분 <small>(${sp.distance}m)</small></div><span class="go-map">🗺</span></li>`;
         }
         const dir = sp.way ? ` · ${esc(sp.way)} 방면` : "";
-        return `<li><span class="dot" style="background:${l.color}"></span><div>
+        return `<li class="leg" data-leg="${li}"><span class="dot" style="background:${l.color}"></span><div>
           <b>${l.icon} ${esc(l.label)}</b>${dir}<br>
           ${esc(sp.startName)} 승차 → ${esc(sp.endName)} 하차<br>
           <small>${sp.stationCount}개 ${sp.trafficType === 1 ? "역" : "정류장"} · ${sp.sectionTime}분</small>
           ${PROXY ? `<div class="rt-step" data-leg="${li}"></div>` : ""}
-        </div></li>`;
+        </div><span class="go-map">🗺</span></li>`;
       }).join("");
 
       return `<article class="route" data-pi="${pi}">
@@ -302,8 +302,8 @@
           (id && a.routeId && id === String(a.routeId).replace(/\D/g, "")) ||
           (lane.busNo && a.routeName && normNo(lane.busNo) === normNo(a.routeName)));
         for (const a of hit) {
-          if (a.min1 != null) out.push({ min: a.min1, label: lane.busNo });
-          if (a.min2 != null) out.push({ min: a.min2, label: lane.busNo });
+          if (a.min1 != null) out.push({ min: a.min1, label: lane.busNo, crowd: a.crowd1, seat: a.seat1 });
+          if (a.min2 != null) out.push({ min: a.min2, label: lane.busNo, crowd: a.crowd2, seat: a.seat2 });
         }
       }
     } else {
@@ -327,6 +327,13 @@
     });
   }
 
+  const CROWD = { 1: ["여유", "c1"], 2: ["보통", "c2"], 3: ["혼잡", "c3"], 4: ["매우혼잡", "c4"] };
+  const crowdTag = (a) => {
+    const parts = [];
+    if (a.crowd && CROWD[a.crowd]) parts.push(`<span class="crowd ${CROWD[a.crowd][1]}">${CROWD[a.crowd][0]}</span>`);
+    if (a.seat != null) parts.push(`<span class="seat">빈자리 ${a.seat}</span>`);
+    return parts.join("");
+  };
   const fmtArr = (a) => (a.min === 0 ? "곧 도착" : `${a.min}분 후`);
   const hhmm = (d) => d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -359,7 +366,7 @@
       }
       const catchIt = arr.find((a) => a.min >= walk);
       const shown = arr.slice(0, 3).map((a) =>
-        `<span class="${a.min < walk ? "miss" : a === catchIt ? "catch" : ""}">${fmtArr(a)}</span>`).join(" · ");
+        `<span class="${a.min < walk ? "miss" : a === catchIt ? "catch" : ""}">${fmtArr(a)}</span>${a.min < walk ? "" : crowdTag(a)}`).join(" · ");
       let eta;
       if (catchIt) {
         const t = new Date(started + (catchIt.min + after) * 60000);
@@ -384,7 +391,7 @@
       const sp = path.subPath[+slot.dataset.leg];
       slot.textContent = "⏱ 확인 중…";
       const arr = matchArrivals(sp, await fetchLeg(sp));
-      slot.textContent = arr.length ? "⏱ 지금 기준: " + arr.slice(0, 3).map(fmtArr).join(" · ") : "⏱ 실시간 정보 없음";
+      slot.innerHTML = arr.length ? "⏱ 지금 기준: " + arr.slice(0, 3).map((a) => fmtArr(a) + crowdTag(a)).join(" · ") : "⏱ 실시간 정보 없음";
     }
   }, true);
 
@@ -402,17 +409,53 @@
   }
   window.addEventListener("popstate", () => closeMap(true));
 
-  async function openMap(path) {
+  // 구간별 지도 상태: 구간 번호 → { lines:[Polyline], bounds, weight }
+  let mapLegs = {};
+  let mapAllBounds = null;
+
+  function focusLeg(idx) {
+    const keys = Object.keys(mapLegs);
+    for (const k of keys) {
+      const on = idx == null || +k === idx;
+      for (const ln of mapLegs[k].lines) {
+        ln.setOptions({ strokeOpacity: on ? 0.95 : 0.2, strokeWeight: on && idx != null ? mapLegs[k].weight + 3 : mapLegs[k].weight });
+      }
+    }
+    $$("#mapLegend .chip").forEach((c) => c.classList.toggle("sel", (c.dataset.leg === "" ? null : +c.dataset.leg) === idx));
+    const b = idx == null ? mapAllBounds : mapLegs[idx] && mapLegs[idx].bounds;
+    if (b) mapObj.setBounds(b, 70, 50, 70, 50);
+    const sp = idx == null ? null : currentMapPath.subPath[idx];
+    $("#mapInfo").innerHTML = sp ? legDesc(sp) : "";
+  }
+
+  function legDesc(sp) {
+    const l = laneInfo(sp);
+    if (sp.trafficType === 3) return `🚶 도보 ${sp.sectionTime}분 <small>(${sp.distance}m)</small>`;
+    return `${l.icon} <b>${esc(l.label)}</b>${sp.way ? ` · ${esc(sp.way)} 방면` : ""}<br>${esc(sp.startName)} 승차 → ${esc(sp.endName)} 하차 <small>(${sp.stationCount}개 ${sp.trafficType === 1 ? "역" : "정류장"} · ${sp.sectionTime}분)</small>`;
+  }
+
+  let currentMapPath = null;
+  async function openMap(path, focus = null) {
     if (!lastHere || !lastDest) return;
+    currentMapPath = path;
     const v = $("#mapView");
-    v.hidden = false;
-    document.body.classList.add("no-scroll");
-    history.pushState({ map: true }, "");
+    if (v.hidden) {
+      v.hidden = false;
+      document.body.classList.add("no-scroll");
+      history.pushState({ map: true }, "");
+    }
     $("#mapTitle").textContent = `${LABEL[lastTarget]}까지 ${path.info.totalTime}분`;
-    $("#mapLegend").innerHTML = (path.subPath || [])
-      .filter((sp) => sp.trafficType !== 3)
-      .map((sp) => { const l = laneInfo(sp); return `<span class="chip" style="background:${l.color}">${l.icon} ${esc(l.label)}</span>`; })
-      .join('<span class="arrow">›</span>');
+    const subs = path.subPath || [];
+    $("#mapLegend").innerHTML = `<span class="chip all" data-leg="">전체</span>` + subs
+      .map((sp, i) => ({ sp, i }))
+      .filter(({ sp }) => sp.trafficType !== 3 || sp.sectionTime > 0)
+      .map(({ sp, i }) => {
+        const l = laneInfo(sp);
+        return sp.trafficType === 3
+          ? `<span class="chip walk" data-leg="${i}">🚶 ${sp.sectionTime}분</span>`
+          : `<span class="chip" data-leg="${i}" style="background:${l.color}">${l.icon} ${esc(l.label)}</span>`;
+      }).join('<span class="arrow">›</span>');
+    $("#mapInfo").innerHTML = "";
 
     let kakao;
     try { kakao = await loadKakao(); } catch (e) { $("#map").innerHTML = `<p class="map-err">${esc(e.message)}</p>`; return; }
@@ -423,13 +466,13 @@
     mapObj.relayout();
     mapLayers.forEach((o) => o.setMap(null));
     mapLayers = [];
+    mapLegs = {};
     const add = (o) => { o.setMap(mapObj); mapLayers.push(o); return o; };
-    const bounds = new K.LatLngBounds();
     const pin = (pt, html, cls) => add(new K.CustomOverlay({ position: pt, content: `<div class="pin ${cls || ""}">${html}</div>`, yAnchor: 1.25 }));
+    const boundsOf = (pts) => { const b = new K.LatLngBounds(); pts.forEach((p) => b.extend(p)); return b; };
 
-    const subs = path.subPath || [];
     const start = P(lastHere.lat, lastHere.lng), end = P(lastDest.lat, lastDest.lng);
-    bounds.extend(start); bounds.extend(end);
+    const allPts = [start, end];
 
     // 각 교통수단 구간의 좌표 (정류장 순서대로)
     const legPts = subs.map((sp) => {
@@ -446,15 +489,17 @@
         // 도보: 이전 지점 → 다음 교통수단 승차 지점(없으면 도착지)
         const next = legPts.slice(i + 1).find((p) => p && p.length);
         const to = next ? next[0] : end;
-        add(new K.Polyline({ path: [prevEnd, to], strokeWeight: 4, strokeColor: "#64748b", strokeOpacity: 0.9, strokeStyle: "shortdash" }));
+        const ln = add(new K.Polyline({ path: [prevEnd, to], strokeWeight: 4, strokeColor: "#64748b", strokeOpacity: 0.95, strokeStyle: "shortdash" }));
+        mapLegs[i] = { lines: [ln], bounds: boundsOf([prevEnd, to]), weight: 4 };
         prevEnd = to;
         return;
       }
       const pts = legPts[i];
       if (!pts.length) return;
       const l = laneInfo(sp);
-      add(new K.Polyline({ path: pts, strokeWeight: 7, strokeColor: l.color, strokeOpacity: 0.95, strokeStyle: "solid" }));
-      pts.forEach((p) => bounds.extend(p));
+      const ln = add(new K.Polyline({ path: pts, strokeWeight: 7, strokeColor: l.color, strokeOpacity: 0.95, strokeStyle: "solid" }));
+      mapLegs[i] = { lines: [ln], bounds: boundsOf(pts), weight: 7 };
+      allPts.push(...pts);
       pin(pts[0], `${l.icon} ${esc(l.label)} <b>${esc(sp.startName)}</b> 승차`, "");
       pin(pts[pts.length - 1], `${esc(sp.endName)} 하차`, "off");
       prevEnd = pts[pts.length - 1];
@@ -462,14 +507,24 @@
 
     pin(start, "📍 현재 위치", "here");
     pin(end, `${lastTarget === "home" ? "🏠" : "🏢"} ${LABEL[lastTarget]}`, "goal");
-    mapObj.setBounds(bounds, 60, 40, 60, 40);
+    mapAllBounds = boundsOf(allPts);
+    focusLeg(focus);
   }
 
   $("#mapClose").addEventListener("click", () => closeMap(false));
+  $("#mapLegend").addEventListener("click", (e) => {
+    const c = e.target.closest(".chip");
+    if (!c) return;
+    focusLeg(c.dataset.leg === "" ? null : +c.dataset.leg);
+  });
   $("#results").addEventListener("click", (e) => {
-    const b = e.target.closest(".map-btn");
-    if (!b) return;
-    openMap(shownPaths[+b.closest(".route").dataset.pi]);
+    const card = e.target.closest(".route");
+    if (!card) return;
+    const path = shownPaths[+card.dataset.pi];
+    if (e.target.closest(".map-btn")) return openMap(path);
+    // 구간(칩 또는 자세히 보기의 단계)을 누르면 그 구간을 지도로
+    const leg = e.target.closest("[data-leg]:not(.rt-step)");
+    if (leg && !e.target.closest("a")) openMap(path, +leg.dataset.leg);
   });
 
   // ---------- 길찾기 실행 ----------
