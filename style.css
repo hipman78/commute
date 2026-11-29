@@ -64,6 +64,18 @@ main { max-width: 640px; margin: 0 auto; padding: 16px; }
 .rt-debug { margin-left: 6px; font-size: 12px; color: var(--accent); }
 .rt-step { color: #16a34a; font-size: 13px; margin-top: 2px; }
 details { margin-top: 12px; }
+.leave { font-size: 15px; margin-bottom: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(37,99,235,.12); }
+.leave.now { background: rgba(220,38,38,.14); font-weight: 700; }
+.leave small { font-weight: 400; color: var(--sub); }
+.fast-badge { margin-left: auto; font-size: 12px; font-weight: 700; color: #fff; background: #ea580c; border-radius: 999px; padding: 2px 8px; }
+.pref-btn { margin-top: 6px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.pref-tag { font-size: 12px; color: #ca8a04; font-weight: 700; }
+.sheet { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-box { background: var(--card); width: 100%; max-width: 640px; max-height: 80vh; overflow: auto; border-radius: 16px 16px 0 0; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pref-item { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 12px; margin-bottom: 8px; font-size: 15px; }
+.pref-item small { color: var(--sub); }
+.pref-item.sel { border-color: var(--accent); outline: 2px solid var(--accent); }
 .map-btn { margin-top: 10px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 13px; }
 body.no-scroll { overflow: hidden; }
 .mapview { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; }

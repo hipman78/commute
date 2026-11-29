@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>출퇴근 길찾기</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -30,6 +30,7 @@
     <button class="refresh rt-refresh rt-top" hidden>⏱ 실시간 도착정보 새로고침</button>
     <div id="sortBar" class="sort" hidden>
       <button data-sort="default" class="on">추천</button>
+      <button data-sort="live">⚡ 실시간 빠른순</button>
       <button data-sort="time">최소시간</button>
       <button data-sort="transfer">최소환승</button>
       <button data-sort="walk">최소도보</button>
@@ -59,6 +60,15 @@
   </section>
 </main>
 
+<!-- 선호 승차 정류장 고르기 -->
+<div id="prefView" class="sheet" hidden>
+  <div class="sheet-box">
+    <div class="sheet-head"><b id="prefTitle"></b><button id="prefClose" class="map-close">닫기</button></div>
+    <p class="hint">평소 타는 정류장을 고르면 앞으로 그 정류장 기준으로 걷는 시간·실시간 도착을 계산해요.</p>
+    <div id="prefList"></div>
+  </div>
+</div>
+
 <!-- 경로 지도 -->
 <div id="mapView" class="mapview" hidden>
   <div class="map-head">
@@ -70,7 +80,7 @@
   <div id="mapLegend" class="map-legend chips"></div>
 </div>
 
-<script src="config.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

@@ -168,6 +168,7 @@
 
   // ---------- 화면 그리기 ----------
   let lastPaths = [];
+  let rawPaths = []; // 선호 정류장 반영 전 원본
   let sortMode = "default";
 
   function laneInfo(sp) {
@@ -182,6 +183,9 @@
     return { color: WALK_COLOR, label: "도보", icon: "🚶" };
   }
 
+  // 실시간 반영 예상 소요(분). 실시간이 없으면 시간표 기준
+  const etaOf = (p) => (p._eta != null ? p._eta : p.info.totalTime);
+
   function sorted(paths) {
     const p = paths.map((x, i) => ({ x, i }));
     const tr = (x) => (x.info.busTransitCount || 0) + (x.info.subwayTransitCount || 0);
@@ -189,6 +193,7 @@
       time: (a, b) => a.x.info.totalTime - b.x.info.totalTime,
       transfer: (a, b) => tr(a.x) - tr(b.x) || a.x.info.totalTime - b.x.info.totalTime,
       walk: (a, b) => a.x.info.totalWalk - b.x.info.totalWalk || a.x.info.totalTime - b.x.info.totalTime,
+      live: (a, b) => etaOf(a.x) - etaOf(b.x),
     }[sortMode];
     if (by) p.sort(by);
     return p.map((o) => o.x);
@@ -226,9 +231,10 @@
         const dir = sp.way ? ` · ${esc(sp.way)} 방면` : "";
         return `<li class="leg" data-leg="${li}"><span class="dot" style="background:${l.color}"></span><div>
           <b>${l.icon} ${esc(l.label)}</b>${dir}<br>
-          ${esc(sp.startName)} 승차 → ${esc(sp.endName)} 하차<br>
+          ${esc(sp.startName)}${sp._pref ? ` <span class="pref-tag">⭐ 내 정류장 (${sp._pref > 0 ? sp._pref + "정거장 전" : -sp._pref + "정거장 후"})</span>` : ""} 승차 → ${esc(sp.endName)} 하차<br>
           <small>${sp.stationCount}개 ${sp.trafficType === 1 ? "역" : "정류장"} · ${sp.sectionTime}분</small>
           ${PROXY ? `<div class="rt-step" data-leg="${li}"></div>` : ""}
+          ${sp.trafficType === 2 ? `<button class="pref-btn" data-pref="${li}">📍 승차 정류장 바꾸기</button>` : ""}
         </div><span class="go-map">🗺</span></li>`;
       }).join("");
 
@@ -340,7 +346,7 @@
   function loadRealtime() {
     if (!PROXY) return;
     const started = Date.now();
-    $$("#results .route").forEach(async (card) => {
+    const jobs = $$("#results .route").map(async (card) => {
       const path = shownPaths[+card.dataset.pi];
       const subs = path.subPath || [];
       const fi = subs.findIndex((sp) => sp.trafficType === 1 || sp.trafficType === 2);
@@ -359,6 +365,7 @@
         const dbg = `${PROXY}${legQuery(first)}&raw=1&odsay=${encodeURIComponent(JSON.stringify({
           no: (first.lane || []).map((l) => l.busNo || l.name), id: (first.lane || []).map((l) => l.busLocalBlID || l.subwayCode),
           way: first.way, wayCode: first.wayCode }))}`;
+        path._eta = null;
         box.innerHTML = `<span class="rt-dim">⏱ ${esc(first.startName)} 실시간 정보 없음 (시간표 기준 ${path.info.totalTime}분)</span>
           <a class="rt-debug" href="${esc(dbg)}" target="_blank" rel="noopener">원인 보기</a>`;
         box.classList.remove("updating");
@@ -367,18 +374,40 @@
       const catchIt = arr.find((a) => a.min >= walk);
       const shown = arr.slice(0, 3).map((a) =>
         `<span class="${a.min < walk ? "miss" : a === catchIt ? "catch" : ""}">${fmtArr(a)}</span>${a.min < walk ? "" : crowdTag(a)}`).join(" · ");
-      let eta;
+      let eta, leave = "";
       if (catchIt) {
         const t = new Date(started + (catchIt.min + after) * 60000);
-        const wait = catchIt.min - walk;
-        eta = `<div class="eta">→ 걸어서 ${walk}분${wait > 0 ? `, ${wait}분 대기` : ""} · <b>예상 도착 ${hhmm(t)}</b> <small>(약 ${catchIt.min + after}분)</small></div>`;
+        path._eta = catchIt.min + after;
+        // 출발 안내: 정류장 도착 1분 여유를 두고 언제 나가면 되는지
+        const spare = catchIt.min - walk - 1;
+        leave = spare <= 0
+          ? `<div class="leave now">🏃 지금 바로 출발하세요! <small>(걸어서 ${walk}분, ${esc(l.label)} ${fmtArr(catchIt)})</small></div>`
+          : `<div class="leave">🚶 <b>${spare}분 뒤 (${hhmm(new Date(started + spare * 60000))})</b> 출발하면 ${esc(l.label)} 딱 맞게 타요</div>`;
+        eta = `<div class="eta">→ 걸어서 ${walk}분 · <b>예상 도착 ${hhmm(t)}</b> <small>(지금부터 약 ${catchIt.min + after}분)</small></div>`;
       } else {
+        path._eta = Infinity; // 탈 수 있는 차가 아직 안 보임 → 실시간 빠른순에서 뒤로
         eta = `<div class="eta">→ 지금 오는 차는 걸어가면 놓쳐요 (정류장까지 ${walk}분). 다음 차 정보 대기 중</div>`;
       }
       const src = `<div class="rt-src"><a href="${esc(PROXY + legQuery(first) + "&raw=1")}" target="_blank" rel="noopener">${esc(data.source || "")}</a>${data.at ? ` · ${hhmmss(data.at)} 기준` : ""} · 30초마다 자동 갱신</div>`;
-      box.innerHTML = `<div>${l.icon} <b>${esc(first.startName)}</b> ${esc(l.label)}: ${shown}</div>${eta}${src}`;
+      box.innerHTML = `${leave}<div>${l.icon} <b>${esc(first.startName)}</b> ${esc(l.label)}: ${shown}</div>${eta}${src}`;
       box.classList.remove("updating");
     });
+    Promise.all(jobs).then(markFastest);
+  }
+
+  // 실시간 기준으로 가장 빨리 도착하는 경로 표시 (+ '실시간 빠른순'이면 카드 순서도 바꿈)
+  function markFastest() {
+    const cards = $$("#results .route");
+    const withEta = cards.filter((c) => Number.isFinite(shownPaths[+c.dataset.pi]._eta));
+    cards.forEach((c) => { const b = $(".fast-badge", c); if (b) b.remove(); });
+    if (withEta.length) {
+      const best = withEta.reduce((a, b) => (shownPaths[+a.dataset.pi]._eta <= shownPaths[+b.dataset.pi]._eta ? a : b));
+      $(".head", best).insertAdjacentHTML("beforeend", `<span class="fast-badge">⚡ 지금 출발하면 가장 빨라요</span>`);
+    }
+    if (sortMode === "live") {
+      const box = $("#results");
+      cards.slice().sort((a, b) => etaOf(shownPaths[+a.dataset.pi]) - etaOf(shownPaths[+b.dataset.pi])).forEach((c) => box.appendChild(c));
+    }
   }
 
   // 자세히 보기를 열면 나머지 구간(환승)도 실시간 조회
@@ -521,11 +550,139 @@
     const card = e.target.closest(".route");
     if (!card) return;
     const path = shownPaths[+card.dataset.pi];
+    const pb = e.target.closest(".pref-btn");
+    if (pb) { e.stopPropagation(); return openPref(path, +pb.dataset.pref); }
     if (e.target.closest(".map-btn")) return openMap(path);
     // 구간(칩 또는 자세히 보기의 단계)을 누르면 그 구간을 지도로
     const leg = e.target.closest("[data-leg]:not(.rt-step)");
     if (leg && !e.target.closest("a")) openMap(path, +leg.dataset.leg);
   });
+
+
+  // ---------- 선호 승차 정류장 (예: M6458은 한 정거장 전에서 타기) ----------
+  // 저장: commute.prefs.v1 = { "버스ID|원래정류장ID": { prefIdx, origIdx, stationID, name, x, y, arsID, localStationID } }
+  // 노선 정류장 목록은 ODsay busLaneDetail로 1번만 받아서 commute.lane.<버스ID> 에 저장
+  const PREF_KEY = "commute.prefs.v1";
+  let prefs = readJSON(PREF_KEY, {});
+  const laneKey = (busID) => "commute.lane." + busID;
+  const prefKeyOf = (busID, startID) => `${busID}|${startID}`;
+
+  async function loadLaneStations(busID) {
+    const cached = readJSON(laneKey(busID), null);
+    if (cached && cached.length) return cached;
+    if (keyMissing(CFG.ODSAY_KEY)) throw new Error("config.js에 ODsay API 키를 넣어주세요.");
+    if (usedToday() >= DAILY_LIMIT) throw new Error(`오늘 무료 검색 ${DAILY_LIMIT}회를 다 써서 정류장 목록을 못 불러와요.`);
+    const url = `https://api.odsay.com/v1/api/busLaneDetail?lang=0&busID=${encodeURIComponent(busID)}&apiKey=${encodeURIComponent(CFG.ODSAY_KEY)}`;
+    const res = await fetch(url);
+    addUsage();
+    const data = await res.json();
+    const st = (data.result && data.result.station) || [];
+    if (!st.length) throw new Error("이 노선의 정류장 목록을 받지 못했어요.");
+    const slim = st.map((s) => ({
+      stationID: String(s.stationID ?? ""),
+      name: s.stationName,
+      x: +s.x, y: +s.y,
+      arsID: String(s.arsID ?? s.stationArsID ?? ""),
+      localStationID: String(s.localStationID ?? ""),
+    }));
+    writeJSON(laneKey(busID), slim);
+    return slim;
+  }
+
+  // 경로 하나에 선호 정류장을 반영한 복사본을 만듦 (원본은 그대로)
+  function applyPrefs(path) {
+    const p = JSON.parse(JSON.stringify(path));
+    const subs = p.subPath || [];
+    subs.forEach((sp, i) => {
+      if (sp.trafficType !== 2) return;
+      const busID = sp.lane && sp.lane[0] && sp.lane[0].busID;
+      const pref = busID && prefs[prefKeyOf(busID, sp.startID)];
+      if (!pref) return;
+      const diff = pref.origIdx - pref.prefIdx; // +면 앞 정류장에서 탐
+      sp._orig = { startID: sp.startID, startName: sp.startName };
+      sp._pref = diff;
+      sp.startID = pref.stationID;
+      sp.startName = pref.name;
+      sp.startArsID = pref.arsID;
+      sp.startLocalStationID = pref.localStationID;
+      sp.startX = pref.x; sp.startY = pref.y;
+      const extra = Math.round(diff * 1.5); // 정류장 하나에 약 1.5분
+      sp.sectionTime = Math.max(1, (sp.sectionTime || 0) + extra);
+      sp.stationCount = Math.max(1, (sp.stationCount || 0) + diff);
+      const lane = readJSON(laneKey(busID), null);
+      const orig = (sp.passStopList && sp.passStopList.stations) || [];
+      if (lane && diff > 0) {
+        const add = lane.slice(pref.prefIdx, pref.origIdx).map((s) => ({ x: s.x, y: s.y, stationName: s.name }));
+        sp.passStopList = { stations: add.concat(orig) };
+      } else if (diff < 0) {
+        sp.passStopList = { stations: orig.slice(-diff) };
+      }
+      // 그 정류장까지 걷는 시간 다시 계산 (직선거리 × 1.3, 분당 67m)
+      const walk = subs[i - 1];
+      if (walk && walk.trafficType === 3) {
+        const prevLeg = subs[i - 2];
+        const from = prevLeg && prevLeg.endY ? { lat: +prevLeg.endY, lng: +prevLeg.endX } : lastHere;
+        if (from) {
+          const dist = Math.round(distanceM(from, { lat: pref.y, lng: pref.x }) * 1.3);
+          const mins = Math.max(1, Math.ceil(dist / 67));
+          p.info.totalWalk = Math.max(0, (p.info.totalWalk || 0) + dist - (walk.distance || 0));
+          p.info.totalTime += mins - (walk.sectionTime || 0);
+          walk.distance = dist; walk.sectionTime = mins;
+        }
+      }
+      p.info.totalTime += extra;
+    });
+    return p;
+  }
+
+  function reapplyPrefs() {
+    lastPaths = rawPaths.map(applyPrefs);
+    rtCache.clear();
+    render();
+  }
+
+  async function openPref(path, li) {
+    const sp = path.subPath[li];
+    const lane = sp.lane && sp.lane[0];
+    const busID = lane && lane.busID;
+    const origStartID = sp._orig ? sp._orig.startID : sp.startID;
+    const origName = sp._orig ? sp._orig.startName : sp.startName;
+    const v = $("#prefView");
+    $("#prefTitle").textContent = `🚌 ${laneInfo(sp).label} 승차 정류장 고르기`;
+    $("#prefList").innerHTML = `<p class="hint">정류장 목록 불러오는 중… (처음 한 번만 검색 1회 사용)</p>`;
+    v.hidden = false;
+    if (!busID) { $("#prefList").innerHTML = `<p class="hint">이 구간은 정류장을 바꿀 수 없어요.</p>`; return; }
+    let st;
+    try { st = await loadLaneStations(busID); }
+    catch (e) { $("#prefList").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    let oi = st.findIndex((s) => s.stationID === String(origStartID));
+    if (oi < 0) oi = st.findIndex((s) => s.name === origName);
+    if (oi < 0) { $("#prefList").innerHTML = `<p class="hint">원래 정류장(${esc(origName)})을 노선에서 찾지 못했어요.</p>`; return; }
+    const cur = prefs[prefKeyOf(busID, origStartID)];
+    const curIdx = cur ? cur.prefIdx : oi;
+    const from = Math.max(0, oi - 6), to = Math.min(st.length - 1, oi + 3);
+    let html = "";
+    for (let k = from; k <= to; k++) {
+      const d = oi - k;
+      const tag = d === 0 ? "원래 추천 정류장" : d > 0 ? `${d}정거장 전` : `${-d}정거장 후`;
+      html += `<button class="pref-item${k === curIdx ? " sel" : ""}" data-k="${k}">
+        <span>${esc(st[k].name)}</span><small>${tag}</small></button>`;
+    }
+    $("#prefList").innerHTML = html;
+    $("#prefList").onclick = (e) => {
+      const b = e.target.closest(".pref-item");
+      if (!b) return;
+      const k = +b.dataset.k;
+      const key = prefKeyOf(busID, origStartID);
+      if (k === oi) delete prefs[key];
+      else prefs[key] = { prefIdx: k, origIdx: oi, ...st[k] };
+      writeJSON(PREF_KEY, prefs);
+      v.hidden = true;
+      reapplyPrefs();
+      status(k === oi ? "원래 정류장으로 되돌렸어요." : `⭐ 앞으로 ${laneInfo(sp).label}은(는) '${st[k].name}'에서 타는 걸로 계산해요.`);
+    };
+  }
+  $("#prefClose").addEventListener("click", () => { $("#prefView").hidden = true; });
 
   // ---------- 길찾기 실행 ----------
   let busy = false;
@@ -549,7 +706,7 @@
 
       const cached = !force && getCached(target, here, dest);
       if (cached) {
-        lastPaths = cached.paths;
+        rawPaths = cached.paths;
         const mins = Math.max(0, Math.round((Date.now() - cached.at) / 60000));
         status(`${mins ? mins + "분 전" : "방금"} 검색한 결과예요 (검색 횟수 안 씀) · ${usageText()}`);
         $("#refresh").hidden = false;
@@ -559,11 +716,12 @@
           throw new Error(`오늘 무료 검색 ${DAILY_LIMIT}회를 다 썼어요. 내일 다시 쓸 수 있어요. (지금은 아래 카카오맵 링크를 이용해 주세요)`);
         }
         status(`🔎 ${LABEL[target]}까지 경로 찾는 중…`);
-        lastPaths = await searchTransit(here, dest);
-        if (!lastPaths.length) throw new Error("대중교통 경로가 없어요.");
-        putCache(target, here, dest, lastPaths);
-        status(`${LABEL[target]}까지 경로 ${lastPaths.length}개 · ${usageText()}`);
+        rawPaths = await searchTransit(here, dest);
+        if (!rawPaths.length) throw new Error("대중교통 경로가 없어요.");
+        putCache(target, here, dest, rawPaths);
+        status(`${LABEL[target]}까지 경로 ${rawPaths.length}개 · ${usageText()}`);
       }
+      lastPaths = rawPaths.map(applyPrefs);
       render();
       $$(".rt-refresh").forEach((b) => (b.hidden = !PROXY));
     } catch (e) {
