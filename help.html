@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title>사용설명서 · 출퇴근 길찾기</title>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <style>
   .help h2 { font-size: 18px; margin: 0; }
   .help details { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; margin: 0 0 10px; }
@@ -84,6 +84,8 @@
         <tr><td><span class="ok">9분 후</span></td><td>탈 수 있는 차</td></tr>
         <tr><td><span class="crowd c1">여유</span><span class="crowd c2">보통</span><span class="crowd c3">혼잡</span><span class="crowd c4">매우혼잡</span></td><td>버스 혼잡도</td></tr>
         <tr><td>빈자리 45</td><td>남은 좌석 수 (광역·좌석버스)</td></tr>
+        <tr><td>5정거장 전 / 3역 전</td><td>그 차가 지금 몇 정류장(역) 앞에 있는지</td></tr>
+        <tr><td>📍 지금 ○○ 지나는 중</td><td>탈 차가 방금 지난 정류장 (인천 버스·지하철)</td></tr>
         <tr><td>예상 도착 08:55</td><td>지금 출발하면 도착할 시각</td></tr>
         <tr><td>⚡ 지금 출발하면 가장 빨라요</td><td>실시간을 반영해 가장 빨리 도착하는 경로</td></tr>
         <tr><td>인천시 · 서울시 · 국토부(TAGO)</td><td>정보 출처 (누르면 원본 응답)</td></tr>
@@ -99,6 +101,8 @@
         <li><b>🗺 지도로 보기</b>: 전체 경로 (노선 색 실선, 걷기는 회색 점선)</li>
         <li>경로 카드의 <b>칩</b>(🚌 M6458 등)이나 <b>자세히 보기</b>의 단계를 누르면 <b>그 구간만 확대</b>돼요.</li>
         <li>지도 아래 칩으로 다른 구간 이동, <b>전체</b>로 되돌아가기</li>
+        <li><b>🚌 빨간 아이콘</b>: 내가 탈 방향으로 오고 있는 버스의 실시간 위치 (15초마다 갱신). 가장 가까운 버스가 진하게 보여요.</li>
+        <li>위치 정보가 없으면 "몇 정거장 전" 정보로 정류장 위치에 <b>(추정)</b>으로 표시해요.</li>
         <li><b>← 목록</b> 또는 휴대폰 뒤로가기로 닫기</li>
       </ul>
     </div>

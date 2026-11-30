@@ -82,7 +82,15 @@ body.no-scroll { overflow: hidden; }
 .mapview[hidden] { display: none; }
 .map-head { display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
 .map-close { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.map-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
 #map { flex: 1; min-height: 0; }
+.map-busnote:empty { display: none; }
+.map-busnote { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 3; background: rgba(15,23,42,.82); color: #fff; font-size: 12px; border-radius: 8px; padding: 6px 10px; pointer-events: none; }
+.buspin { background: #dc2626; color: #fff; border-radius: 8px; padding: 3px 7px; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.buspin.dim { background: #f87171; opacity: .85; font-weight: 500; }
+.buspin .crowd { font-size: 10px; }
+.stops { color: var(--sub); font-size: 12px; }
+.rt-at { font-size: 13px; color: var(--sub); }
 .map-legend .chip { cursor: pointer; }
 .map-legend .chip.all { background: var(--bg); color: var(--text); border: 1px solid var(--line); }
 .map-legend .chip.sel { outline: 3px solid var(--accent); outline-offset: 1px; }

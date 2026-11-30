@@ -6,19 +6,19 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>출퇴근 길찾기</title>
-<link rel="manifest" href="manifest.json?v=11">
+<link rel="manifest" href="manifest.json?v=12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="출퇴근">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <header class="top">
   <h1>🚇 출퇴근 길찾기</h1>
   <span class="top-btns">
-    <a href="help.html?v=11" class="icon help-link" aria-label="사용설명서">❓</a>
+    <a href="help.html?v=12" class="icon help-link" aria-label="사용설명서">❓</a>
     <button id="btnSettings" class="icon" aria-label="설정">⚙️</button>
   </span>
 </header>
@@ -83,13 +83,13 @@
     <button id="mapClose" class="map-close">← 목록</button>
     <b id="mapTitle"></b>
   </div>
-  <div id="map"></div>
+  <div class="map-wrap"><div id="map"></div><div id="mapBusNote" class="map-busnote"></div></div>
   <div id="mapInfo" class="map-info"></div>
   <div id="mapLegend" class="map-legend chips"></div>
 </div>
 
-<script src="config.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="app.js?v=12"></script>
 <script>
   // 앱 설치(홈 화면 추가)용 서비스워커 – 캐시는 하지 않음
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
