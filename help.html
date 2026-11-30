@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>사용설명서 · 출퇴근 길찾기</title>
+<link rel="stylesheet" href="style.css?v=11">
+<style>
+  .help h2 { font-size: 18px; margin: 0; }
+  .help details { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; margin: 0 0 10px; }
+  .help summary { list-style: none; cursor: pointer; padding: 14px 0; display: flex; justify-content: space-between; align-items: center; color: var(--text); }
+  .help summary::-webkit-details-marker { display: none; }
+  .help summary::after { content: "＋"; color: var(--sub); font-size: 18px; }
+  .help details[open] summary::after { content: "－"; }
+  .help .body { padding: 0 0 14px; font-size: 15px; line-height: 1.65; }
+  .help .body ul, .help .body ol { margin: 6px 0; padding-left: 20px; }
+  .help .body li { margin: 4px 0; }
+  .help table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0; }
+  .help td { border-top: 1px solid var(--line); padding: 8px 6px; vertical-align: top; }
+  .help td:first-child { width: 42%; font-weight: 600; }
+  .help .tip { background: var(--warn-bg); color: var(--warn-text); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 8px 0; }
+  .help .intro { color: var(--sub); font-size: 14px; margin: 0 0 14px; }
+  .back { text-decoration: none; color: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+  .help .strike { text-decoration: line-through; color: var(--sub); }
+  .help .ok { color: #16a34a; font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>❓ 사용설명서</h1>
+  <a class="back" href="./">← 앱으로</a>
+</header>
+<main class="help">
+  <p class="intro">궁금한 항목을 누르면 펼쳐져요.</p>
+
+  <details open>
+    <summary><h2>🚀 처음 시작하기</h2></summary>
+    <div class="body">
+      <ol>
+        <li>앱을 처음 열면 <b>주소 등록</b> 화면이 나와요.</li>
+        <li>집과 회사 주소(또는 "○○역", 건물 이름)를 입력하고 <b>찾기</b>를 누르세요.</li>
+        <li>초록색 ✓로 주소가 확인되면 <b>저장</b>을 누르세요.</li>
+        <li>길찾기를 누를 때 위치 권한을 물으면 <b>허용</b>을 누르세요.</li>
+      </ol>
+      주소는 이 휴대폰에만 저장돼요. 바꾸려면 오른쪽 위 ⚙️를 누르세요.
+    </div>
+  </details>
+
+  <details>
+    <summary><h2>📲 홈 화면에 설치하기</h2></summary>
+    <div class="body">
+      <div class="tip">카카오톡 안에서 열면 설치가 안 돼요. ⋮ → <b>다른 브라우저로 열기</b>로 크롬이나 삼성 인터넷에서 여세요.</div>
+      <table>
+        <tr><td>안드로이드 크롬</td><td>⋮ → <b>앱 설치</b> 또는 <b>홈 화면에 추가</b></td></tr>
+        <tr><td>삼성 인터넷</td><td>≡ → <b>현재 페이지 추가</b> → <b>홈 화면</b></td></tr>
+        <tr><td>아이폰 사파리</td><td>공유(□↑) → <b>홈 화면에 추가</b></td></tr>
+      </table>
+      브라우저를 바꾸면 주소를 한 번 다시 등록해야 해요.
+    </div>
+  </details>
+
+  <details>
+    <summary><h2>🔎 길 찾기와 새로고침</h2></summary>
+    <div class="body">
+      <ul>
+        <li><b>🏠 집으로 / 🏢 회사로</b>를 누르면 지금 위치에서 경로를 찾아요.</li>
+        <li>경로 검색은 <b>하루 30회</b>까지예요. 버튼 아래에 "오늘 검색 n/30회"가 보여요.</li>
+        <li>10분 안에 같은 곳에서 다시 누르면 <b>저장된 결과</b>를 보여줘요 (횟수 안 씀).</li>
+        <li><b>🔄 새로 검색하기</b>: 최신 경로가 필요할 때만 (1회 사용).</li>
+        <li><b>⏱ 실시간 도착정보 새로고침</b>: 도착 시간만 새로 받아요 (횟수 안 씀).</li>
+        <li>화면을 보고 있으면 실시간 정보는 <b>30초마다 자동</b>으로 바뀌어요.</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary><h2>👀 화면 보는 법</h2></summary>
+    <div class="body">
+      <table>
+        <tr><td>🚶 5분 뒤 (08:12) 출발하면 … 딱 맞게 타요</td><td>정류장에 1분 일찍 도착하도록 언제 나가면 되는지</td></tr>
+        <tr><td>🏃 지금 바로 출발하세요!</td><td>지금 나가야 탈 수 있어요</td></tr>
+        <tr><td><span class="strike">3분 후</span></td><td>걸어가면 놓치는 차</td></tr>
+        <tr><td><span class="ok">9분 후</span></td><td>탈 수 있는 차</td></tr>
+        <tr><td><span class="crowd c1">여유</span><span class="crowd c2">보통</span><span class="crowd c3">혼잡</span><span class="crowd c4">매우혼잡</span></td><td>버스 혼잡도</td></tr>
+        <tr><td>빈자리 45</td><td>남은 좌석 수 (광역·좌석버스)</td></tr>
+        <tr><td>예상 도착 08:55</td><td>지금 출발하면 도착할 시각</td></tr>
+        <tr><td>⚡ 지금 출발하면 가장 빨라요</td><td>실시간을 반영해 가장 빨리 도착하는 경로</td></tr>
+        <tr><td>인천시 · 서울시 · 국토부(TAGO)</td><td>정보 출처 (누르면 원본 응답)</td></tr>
+      </table>
+      <b>정렬</b>: 추천 · <b>⚡ 실시간 빠른순</b> · 최소시간 · 최소환승 · 최소도보
+    </div>
+  </details>
+
+  <details>
+    <summary><h2>🗺 지도 보기</h2></summary>
+    <div class="body">
+      <ul>
+        <li><b>🗺 지도로 보기</b>: 전체 경로 (노선 색 실선, 걷기는 회색 점선)</li>
+        <li>경로 카드의 <b>칩</b>(🚌 M6458 등)이나 <b>자세히 보기</b>의 단계를 누르면 <b>그 구간만 확대</b>돼요.</li>
+        <li>지도 아래 칩으로 다른 구간 이동, <b>전체</b>로 되돌아가기</li>
+        <li><b>← 목록</b> 또는 휴대폰 뒤로가기로 닫기</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary><h2>⭐ 평소 타는 정류장 정하기</h2></summary>
+    <div class="body">
+      <ol>
+        <li>경로 카드에서 <b>자세히 보기</b>를 여세요.</li>
+        <li>버스 구간의 <b>📍 승차 정류장 바꾸기</b>를 누르세요. (노선마다 처음 한 번만 검색 1회)</li>
+        <li>평소 타는 정류장을 고르세요.</li>
+        <li>앞으로 그 노선은 그 정류장 기준으로 걷는 시간·실시간 도착을 계산하고 <b>⭐ 내 정류장</b>이 표시돼요.</li>
+      </ol>
+      되돌리려면 같은 메뉴에서 <b>원래 추천 정류장</b>을 고르세요. 걷는 시간은 직선거리로 추정해서 실제와 조금 다를 수 있어요.
+    </div>
+  </details>
+
+  <details>
+    <summary><h2>🙋 자주 묻는 질문</h2></summary>
+    <div class="body">
+      <table>
+        <tr><td>"실시간 정보 없음"</td><td>버스가 종점에서 아직 출발 전이거나 운행 시간이 아닐 때예요. 잠시 후 다시 확인하세요.</td></tr>
+        <tr><td>출처가 국토부(TAGO)</td><td>인천시 응답이 늦을 때 예비 정보로 보여줘요. 30초 뒤 인천시로 바뀔 수 있어요. 국토부는 혼잡도가 없어요.</td></tr>
+        <tr><td>검색 30회를 다 씀</td><td>자정에 초기화돼요. 그동안은 저장된 결과와 카카오맵 링크를 쓰세요.</td></tr>
+        <tr><td>위치를 못 찾음</td><td>휴대폰 위치(GPS)와 브라우저 위치 권한을 켜 주세요.</td></tr>
+        <tr><td>환승 구간의 "지금 기준"</td><td>지금 이 순간 그 정류장 정보예요. 환승할 즈음 다시 확인하세요.</td></tr>
+        <tr><td>업데이트가 안 보임</td><td>앱을 완전히 닫았다가 다시 열어 주세요.</td></tr>
+      </table>
+    </div>
+  </details>
+</main>
+</body>
+</html>

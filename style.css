@@ -125,3 +125,5 @@ h2 { font-size: 20px; margin: 4px 0 8px; }
 .resolved.err { color: #dc2626; }
 .primary { width: 100%; border: 0; background: var(--accent); color: var(--accent-text); border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 700; }
 .primary:disabled { opacity: .5; }
+.top-btns { display: flex; align-items: center; gap: 4px; }
+.help-link { text-decoration: none; }
